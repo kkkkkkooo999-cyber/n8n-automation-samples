@@ -1,0 +1,323 @@
+{
+  "name": "Lead follow-up reminders from Google Sheets to the lead owner via Gmail",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead follow-up reminders from Google Sheets\n\n### How it works\nEvery morning at 09:15 (workflow timezone), this workflow reads the **Leads** tab. It picks every lead whose **Next_Follow_Up_Date** is today or earlier and whose **Status** is not Closed. Then it emails the person who owns that lead, falling back to the team inbox when Owner_Email is empty. It writes today's date into **Last_Follow_Up_Reminder** so you can see what was flagged. The workflow never emails the lead or client. It only reminds your own people to follow up.\n\n### Setup\n1. Create a **Leads** tab with these columns: Received_At, Name, Email, Phone, Source, Subject, Message, Status, Owner, Owner_Email, Next_Follow_Up_Date, Last_Follow_Up_Reminder, Notes. Dates must be YYYY-MM-DD.\n2. In **Config**, replace `YOUR_SPREADSHEET_ID` and `YOUR_TEAM_EMAIL@example.com`.\n3. Add a Google Sheets credential to both sheet nodes and a Gmail credential to the email node.\n4. Add one fictional Open lead (ada@example.com) with Next_Follow_Up_Date set to today, click Test workflow, and confirm the reminder email arrived and Last_Follow_Up_Reminder was stamped.\n\n### Customization\nChange the schedule in the trigger. Send to Slack instead of Gmail. Add a rule such as \"only leads older than 2 days\" in **Select follow-ups that are due**. Pairs well with any form-to-Sheet intake workflow that fills the Leads tab.",
+        "width": 460,
+        "height": 860,
+        "color": 1
+      },
+      "id": "47ce0277-61d1-5bee-8430-3f4cd4b48e7d",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Configure and read leads\nSet the spreadsheet ID and team email in Config, then read every row of the Leads tab.",
+        "width": 700,
+        "height": 320,
+        "color": 7
+      },
+      "id": "aaeecede-fab2-5b34-9d2d-77a9e0d3865f",
+      "name": "Section: Read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Pick due leads and remind the owner\nKeeps leads due today or earlier that are not Closed, then emails the lead owner or the team.",
+        "width": 480,
+        "height": 300,
+        "color": 7
+      },
+      "id": "66e844fb-449d-572f-8a93-a17d17c46533",
+      "name": "Section: Select and remind",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stamp the reminder date\nWrites today's date to Last_Follow_Up_Reminder on each reminded row.",
+        "width": 760,
+        "height": 300,
+        "color": 7
+      },
+      "id": "cd60671a-cf88-5569-9d59-e110ef5304c5",
+      "name": "Section: Stamp",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Note\nRows are matched on **Received_At**. Keep it unique (date + time), or two leads received in the same minute will both be stamped.",
+        "width": 320,
+        "height": 220,
+        "color": 3
+      },
+      "id": "7994e8b1-5a86-53d7-bca0-06db55da5a12",
+      "name": "Warning: matching column",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        340
+      ]
+    },
+    {
+      "id": "fc9bfefb-ef63-505a-8cdc-a6b52c98aabe",
+      "name": "Every day at 09:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 9 * * *"
+            }
+          ]
+        }
+      },
+      "notes": "Cron: 09:15 every day, using the workflow timezone.",
+      "notesInFlow": true
+    },
+    {
+      "id": "46ad6f61-f54d-5471-b973-2908dc8d68f0",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "478b994f-47bf-5769-92da-0e377d1614cc",
+              "name": "spreadsheet_id",
+              "value": "YOUR_SPREADSHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "fa66a7d7-dd52-5268-8756-9fe89eff2b87",
+              "name": "team_email",
+              "value": "YOUR_TEAM_EMAIL@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "notes": "Replace the two placeholder values once. Later nodes read them from this Config node. Then create Google Sheets and Gmail credentials on the nodes that need them.",
+      "notesInFlow": true
+    },
+    {
+      "id": "fb8534fc-a3a6-508c-b882-d53dc06b6da1",
+      "name": "Read the Leads tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        80
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "notes": "Create a Google Sheets OAuth credential. Sheet name must be exactly Leads.",
+      "notesInFlow": true
+    },
+    {
+      "id": "3494e3ec-ea02-56c8-8303-44b4a0f760b9",
+      "name": "Select follow-ups that are due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        80
+      ],
+      "parameters": {
+        "jsCode": "\nfunction todayStart() {\n  const d = new Date();\n  d.setHours(0,0,0,0);\n  return d;\n}\nfunction parseDate(v) {\n  if (!v) return null;\n  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) {\n    const d = new Date(v);\n    d.setHours(0,0,0,0);\n    return d;\n  }\n  const s = String(v).slice(0, 10);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return null;\n  const d = new Date(s + 'T00:00:00');\n  return isNaN(d.getTime()) ? null : d;\n}\nfunction ymd(d) {\n  const p = (n) => String(n).padStart(2, '0');\n  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;\n}\nfunction ymdhm(d) {\n  const p = (n) => String(n).padStart(2, '0');\n  return `${ymd(d)} ${p(d.getHours())}:${p(d.getMinutes())}`;\n}\nfunction pick(obj, keys, fallback) {\n  for (const k of keys) {\n    if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]) !== '') return obj[k];\n  }\n  return fallback === undefined ? '' : fallback;\n}\n\nconst today = todayStart();\nconst due = [];\nfor (const item of items) {\n  const r = item.json;\n  if (String(r.Status || '') === 'Closed') continue;\n  const next = parseDate(r.Next_Follow_Up_Date);\n  if (!next || next > today) continue;\n  due.push(r);\n}\nreturn due.map((r) => ({ json: r }));\n"
+      },
+      "notes": "Status is not Closed, and Next_Follow_Up_Date is today or earlier.",
+      "notesInFlow": true
+    },
+    {
+      "id": "fe726d03-99dd-5a48-a0d8-b803fd81a696",
+      "name": "Email the owner or team (not the client)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "sendTo": "={{ $json.Owner_Email || $('Config').first().json.team_email }}",
+        "subject": "=Follow up today: {{ $json.Name }} \u2014 {{ $json.Subject }}",
+        "emailType": "html",
+        "message": "=<p>The next follow-up date for this inquiry has been reached (or has passed). This email goes to the owner or the team \u2014 it is not sent to the client.</p><ul><li>Name: {{ $json.Name }}</li><li>Email: {{ $json.Email }}</li><li>Subject: {{ $json.Subject }}</li><li>Status: {{ $json.Status }}</li><li>Owner: {{ $json.Owner }}</li><li>Next follow-up: {{ $json.Next_Follow_Up_Date }}</li></ul><p>Message excerpt:</p><pre>{{ $json.Message }}</pre><p>After you follow up, update Status and set a new Next_Follow_Up_Date.</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "notes": "Create a Gmail OAuth credential. Emails go only to the addresses in the node \u2014 there is no mass-mail list in this pack.",
+      "notesInFlow": true
+    },
+    {
+      "id": "8326a549-d8c2-5a4f-a067-06a69ae64054",
+      "name": "Stamp last follow-up reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "jsCode": "\nfunction todayStart() {\n  const d = new Date();\n  d.setHours(0,0,0,0);\n  return d;\n}\nfunction parseDate(v) {\n  if (!v) return null;\n  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) {\n    const d = new Date(v);\n    d.setHours(0,0,0,0);\n    return d;\n  }\n  const s = String(v).slice(0, 10);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return null;\n  const d = new Date(s + 'T00:00:00');\n  return isNaN(d.getTime()) ? null : d;\n}\nfunction ymd(d) {\n  const p = (n) => String(n).padStart(2, '0');\n  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;\n}\nfunction ymdhm(d) {\n  const p = (n) => String(n).padStart(2, '0');\n  return `${ymd(d)} ${p(d.getHours())}:${p(d.getMinutes())}`;\n}\nfunction pick(obj, keys, fallback) {\n  for (const k of keys) {\n    if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]) !== '') return obj[k];\n  }\n  return fallback === undefined ? '' : fallback;\n}\n\nconst stamp = ymd(new Date());\nreturn items.map((item) => ({\n  json: {\n    Name: item.json.Name,\n    Email: item.json.Email,\n    Subject: item.json.Subject,\n    Received_At: item.json.Received_At,\n    Last_Follow_Up_Reminder: stamp\n  }\n}));\n"
+      }
+    },
+    {
+      "id": "ae5e6d03-07c1-5fed-9872-6b839d600921",
+      "name": "Update Last_Follow_Up_Reminder",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1240,
+        200
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Received_At"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "notes": "Updates rows by matching Received_At. Incoming items must include that column plus the fields to change.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Every day at 09:15": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read the Leads tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the Leads tab": {
+      "main": [
+        [
+          {
+            "node": "Select follow-ups that are due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select follow-ups that are due": {
+      "main": [
+        [
+          {
+            "node": "Email the owner or team (not the client)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stamp last follow-up reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp last follow-up reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Last_Follow_Up_Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

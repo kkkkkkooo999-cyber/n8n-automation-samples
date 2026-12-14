@@ -1,0 +1,424 @@
+{
+  "name": "Form orders to Google Sheets with unique order IDs and duplicate protection",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Form orders to Google Sheets with unique order IDs\n\n### How it works\nA form tool (Tally, Jotform, WPForms, a website form, or anything that can POST JSON) sends each order to the **Webhook**. The workflow cleans the fields and builds a **duplicate key**. It uses the form's own submission ID when there is one. Otherwise the key is the same email or phone plus the same order text on the same day. It then gives the order a readable **Order ID** such as `ORD-261201-4K9QZ2`.\n\nBefore writing, it looks for that key in the **Orders** sheet. A new order is appended and your team gets one email. A double-click, a browser resubmit or a webhook retry finds the existing row instead. Nothing is written twice, and the form receives the original Order ID back.\n\n### Setup\n1. Create an **Orders** tab with these columns: Order_ID, Dedupe_Key, Received_At, Name, Email, Phone, Items, Pickup_Or_Delivery, Status, Notes.\n2. In **Config**, replace `YOUR_SPREADSHEET_ID` and `YOUR_TEAM_EMAIL@example.com`, and optionally change the `ORD` prefix.\n3. Add a Google Sheets credential to both sheet nodes and a Gmail credential to the email node.\n4. Activate, copy the production webhook URL into your form tool, then submit the same test order twice (use ada@example.com). You should see one row, one email, and `\"duplicate\": true` on the second response.\n\n### Customization\nChange which fields make up the duplicate key in **Build order ID and duplicate key**. Swap Gmail for Slack or Telegram. Use the returned Order ID in a confirmation page, or look the row up by Order ID when a customer edits an order.",
+        "width": 460,
+        "height": 900,
+        "color": 1
+      },
+      "id": "47ce0277-61d1-5bee-8430-3f4cd4b48e7d",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Receive the order and build its ID\nCleans the form fields, then builds a duplicate key and a readable Order ID. Same submission = same key = same ID.",
+        "width": 700,
+        "height": 340,
+        "color": 7
+      },
+      "id": "6e002a2e-7d61-58d3-8249-5817504a1924",
+      "name": "Section: Receive and key",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Check the sheet for this key\nLooks up Dedupe_Key in the Orders tab. An empty result means the order is new.",
+        "width": 460,
+        "height": 340,
+        "color": 7
+      },
+      "id": "ecd50e8e-6a0c-5b95-9928-70510f293756",
+      "name": "Section: Check sheet",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## New order: write, notify, reply\nAppends one row, emails the team once, and returns the new Order ID to the form.",
+        "width": 700,
+        "height": 280,
+        "color": 7
+      },
+      "id": "332357ec-6d3f-52ad-858b-4904e97ea157",
+      "name": "Section: New order",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Duplicate: reply only\nNo row and no email. The form gets the original Order ID back with duplicate = true.",
+        "width": 460,
+        "height": 280,
+        "color": 7
+      },
+      "id": "a37f6150-d035-5691-b1af-b3034e5b7e3d",
+      "name": "Section: Duplicate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "form-orders",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7e9ded27-39be-510c-8239-230194587d69",
+      "name": "Receive form order",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        60
+      ],
+      "webhookId": "6ccd7fcc-c992-51a6-bc4f-335d06b77b50"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "48c1c3bc-9b59-5615-b3ee-c286aa121296",
+              "name": "spreadsheet_id",
+              "value": "YOUR_SPREADSHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "24565631-3737-51b7-b758-38f1ee6297b6",
+              "name": "team_email",
+              "value": "YOUR_TEAM_EMAIL@example.com",
+              "type": "string"
+            },
+            {
+              "id": "34172e53-e9c7-5862-b155-c71ce6d1dc25",
+              "name": "order_prefix",
+              "value": "ORD",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "be5486c6-1a1e-5333-a69c-4988b42aab14",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Normalise the incoming form submission and build a stable duplicate key.\nfunction pick(obj, keys, fallback) {\n  for (const k of keys) {\n    if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') return String(obj[k]).trim();\n  }\n  return fallback === undefined ? '' : fallback;\n}\nfunction pad(n) { return String(n).padStart(2, '0'); }\n// FNV-1a 32-bit hash, so the same submission always gives the same key.\nfunction fnv(str) {\n  let h = 0x811c9dc5;\n  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }\n  return h.toString(36).toUpperCase().padStart(7, '0');\n}\nconst cfg = $('Config').first().json;\nconst raw = $input.first().json;\nconst b = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\nconst now = new Date();\nconst day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;\nconst name = pick(b, ['name', 'Name', 'full_name']);\nconst email = pick(b, ['email', 'Email']).toLowerCase();\nconst phone = pick(b, ['phone', 'Phone', 'tel']).replace(/[^0-9+]/g, '');\nconst items = pick(b, ['items', 'order', 'Order', 'message', 'details']);\nconst submissionId = pick(b, ['submission_id', 'entry_id', 'id', 'response_id']);\n// Prefer the form tool's own submission ID; otherwise same contact + same order text on the same day = duplicate.\nconst basis = submissionId\n  ? 'sub:' + submissionId\n  : ['day:' + day, email || phone, items.toLowerCase().replace(/\\s+/g, ' ')].join('|');\nconst key = fnv(basis);\nconst orderId = `${cfg.order_prefix || 'ORD'}-${day.slice(2).replace(/-/g, '')}-${key.slice(-6)}`;\nreturn [{ json: {\n  Order_ID: orderId,\n  Dedupe_Key: key,\n  Received_At: `${day} ${pad(now.getHours())}:${pad(now.getMinutes())}`,\n  Name: name,\n  Email: email,\n  Phone: phone,\n  Items: items,\n  Pickup_Or_Delivery: pick(b, ['pickup_or_delivery', 'fulfilment', 'fulfillment'], ''),\n  Status: 'New',\n  Notes: ''\n} }];\n"
+      },
+      "id": "3931f91b-3e4f-517b-a67a-b97e05d8d076",
+      "name": "Build order ID and duplicate key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Dedupe_Key",
+              "lookupValue": "={{ $json.Dedupe_Key }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "3e14ccd3-f9db-52de-b60d-fa02ddd4caa5",
+      "name": "Find order with same key",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        740,
+        60
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "de1ea98b-b1ec-5200-a245-655edf995e10",
+              "leftValue": "={{ $json.Order_ID }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7be7e2d9-ab44-53be-8d07-44a81829c573",
+      "name": "Is this a new order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pass the cleaned order (not the empty lookup result) to the sheet.\nreturn [{ json: $('Build order ID and duplicate key').first().json }];"
+      },
+      "id": "ffb6f643-6506-504c-a311-9dd48c55769b",
+      "name": "Use the new order row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": true,
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "8ff0b718-fb27-5ef5-bf13-bf0c1c56f2bd",
+      "name": "Append order to Orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1440,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.team_email }}",
+        "subject": "=New order {{ $('Build order ID and duplicate key').first().json.Order_ID }}: {{ $('Build order ID and duplicate key').first().json.Name }}",
+        "emailType": "html",
+        "message": "=<p>A new order was added to the Orders sheet.</p><ul><li>Order ID: {{ $('Build order ID and duplicate key').first().json.Order_ID }}</li><li>Received: {{ $('Build order ID and duplicate key').first().json.Received_At }}</li><li>Name: {{ $('Build order ID and duplicate key').first().json.Name }}</li><li>Email: {{ $('Build order ID and duplicate key').first().json.Email }}</li><li>Phone: {{ $('Build order ID and duplicate key').first().json.Phone }}</li><li>Pickup or delivery: {{ $('Build order ID and duplicate key').first().json.Pickup_Or_Delivery }}</li></ul><p>Items:</p><pre>{{ $('Build order ID and duplicate key').first().json.Items }}</pre>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9650ec95-41dd-5c1d-adc0-9dfa4558b62c",
+      "name": "Email the team once",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1640,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"duplicate\": false, \"order_id\": $('Build order ID and duplicate key').first().json.Order_ID } }}",
+        "options": {}
+      },
+      "id": "62769403-b42d-5ac8-bc4c-2612de8a39bc",
+      "name": "Reply with new Order ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"duplicate\": true, \"order_id\": $json.Order_ID } }}",
+        "options": {}
+      },
+      "id": "611be34a-141c-5e06-8b24-f30b78629edb",
+      "name": "Reply with existing Order ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1240,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Receive form order": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Build order ID and duplicate key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build order ID and duplicate key": {
+      "main": [
+        [
+          {
+            "node": "Find order with same key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find order with same key": {
+      "main": [
+        [
+          {
+            "node": "Is this a new order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is this a new order?": {
+      "main": [
+        [
+          {
+            "node": "Use the new order row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply with existing Order ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use the new order row": {
+      "main": [
+        [
+          {
+            "node": "Append order to Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append order to Orders": {
+      "main": [
+        [
+          {
+            "node": "Email the team once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the team once": {
+      "main": [
+        [
+          {
+            "node": "Reply with new Order ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

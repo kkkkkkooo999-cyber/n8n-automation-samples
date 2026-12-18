@@ -27,6 +27,12 @@ Or from the command line on a self-hosted instance:
 
 I imported all three into a fresh n8n (latest image, December 2026) and they loaded without errors. I haven't run them end to end against a real Google account yet, so check the column names against your sheet on the first run.
 
+## Getting web data into your sheets
+
+If the data you want isn't in a sheet yet, I use [Browse AI](https://partners.browse.ai/3hgwroe1n4tx) to pull it from websites and send it to Google Sheets, so the workflows above have something to read.
+
+*Affiliate link: I may earn a commission if you sign up, at no extra cost to you.*
+
 ## Self-hosted n8n
 
 [`self-hosted/docker-compose.yml`](self-hosted/docker-compose.yml) starts n8n in queue mode with Postgres 16, Redis 7 and one worker. n8n only listens on `127.0.0.1:5678`, so your existing reverse proxy handles HTTPS and nothing new is exposed to the internet.
